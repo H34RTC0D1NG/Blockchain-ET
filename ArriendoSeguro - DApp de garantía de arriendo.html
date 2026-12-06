@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArriendoSeguro - DApp de garantía de arriendo</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f27;--mute:#5d6675;--line:#dfe3ea;--acc:#2f5bea;--accbg:#e9eefe;--ok:#12805c;--okbg:#e2f5ee;--warn:#a15c00;--warnbg:#fff1d6;--bad:#b3261e;--badbg:#fde8e6}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--ink:#e8ebf1;--mute:#98a2b3;--line:#2c3340;--acc:#7b9bff;--accbg:#222c4d;--ok:#4cc79b;--okbg:#14332a;--warn:#f0b050;--warnbg:#3a2c10;--bad:#ff8b82;--badbg:#3b1b19}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.sub{color:var(--mute);margin:2px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.kv{background:var(--bg);border-radius:8px;padding:8px 10px}.kv b{display:block;font-size:12px;color:var(--mute);font-weight:500}.kv span{word-break:break-all}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+textarea{width:100%;min-height:70px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}.seg button.on{background:var(--acc);color:#fff}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.step{flex:1;min-width:110px;text-align:center;padding:8px 6px;border-radius:8px;background:var(--bg);color:var(--mute);font-size:13px;border:1px solid transparent}
+.step.done{background:var(--okbg);color:var(--ok)}.step.now{background:var(--accbg);color:var(--acc);border-color:var(--acc);font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--warnbg);color:var(--warn)}
+#toast{min-height:22px;margin:8px 0 0;font-size:14px}.err{color:var(--bad)}.good{color:var(--ok)}
+#log{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;max-height:220px;overflow:auto;background:var(--bg);border-radius:8px;padding:8px 10px;margin:0;list-style:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>ArriendoSeguro</h1>
+<p class="sub">Garantía de arriendo en custodia sobre Ethereum. EFT BCY0010 · Isam Mejias · Docente: Gonzalo Garcia</p>
+
+<section class="card">
+  <h2>1. Modo y wallet</h2>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Modo">
+      <button id="mDemo" class="on">Demostración (simulado)</button>
+      <button id="mReal">Blockchain real (MetaMask)</button>
+    </div>
+    <span class="tag" id="modeTag">Simulación local: no usa blockchain</span>
+  </div>
+  <div id="demoBox" class="row" style="margin-top:12px">
+    <label for="who">Actuar como</label>
+    <select id="who">
+      <option value="arr">Arrendador</option><option value="ten">Arrendatario</option>
+      <option value="m1">Mediador 1</option><option value="m2">Mediador 2</option><option value="m3">Mediador 3</option>
+    </select>
+    <button id="t31">Avanzar 31 días</button><button id="t360">Avanzar 360 días</button>
+    <span class="note" id="clock"></span>
+  </div>
+  <div id="realBox" class="grid" style="margin-top:12px;display:none">
+    <div><label for="addr" class="note">Dirección del contrato ArriendoSeguro</label><input id="addr" style="width:100%" placeholder="0x..."></div>
+    <div class="row" style="align-items:end"><button id="conn" class="p">Conectar wallet y cargar</button></div>
+    <div class="kv"><b>Cuenta conectada</b><span id="me">-</span></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>2. Estado del acuerdo</h2>
+  <div class="steps" id="steps"></div>
+  <div class="grid" id="data"></div>
+  <p class="note" id="roleNote"></p>
+</section>
+
+<section class="card">
+  <h2>3. Términos y firma digital</h2>
+  <label class="note" for="terms">Texto del contrato (su hash queda registrado en la cadena; el texto no)</label>
+  <textarea id="terms">Arriendo de departamento ubicado en [dirección]. Renta mensual: 12,50 UF. Duración: 12 meses. Garantía: 1 mes de renta, calculada en pesos al valor de la UF del día del depósito y retenida en el contrato. Al término, el arrendador puede reclamar descuentos por daños o deudas dentro de 30 días; si no reclama, la garantía vuelve al arrendatario. Si hay desacuerdo, decide un panel de 3 mediadores por mayoría.</textarea>
+  <div class="row" style="margin-top:8px"><button id="bSign" class="p">Firmar con mi llave</button><span class="note" id="hash"></span></div>
+</section>
+
+<section class="card">
+  <h2>4. Operaciones</h2>
+  <div class="row">
+    <button id="bFaucet">Obtener 1.000.000 CLPT de prueba</button>
+    <button id="bDep" class="p">Depositar garantía</button>
+    <button id="bLib">Liberar garantía (arrendador)</button>
+    <button id="bRet">Retirar por inactividad</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <input id="monto" type="number" min="1" placeholder="Monto a descontar (CLP)" style="width:210px" aria-label="Monto a descontar">
+    <input id="motivo" placeholder="Motivo / evidencia (se guarda su hash)" style="flex:1;min-width:220px" aria-label="Motivo">
+    <button id="bRec">Abrir reclamo</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="bAce">Aceptar reclamo (arrendatario)</button>
+    <button id="bRch">Rechazar reclamo (arrendatario)</button>
+    <button id="bVA">Votar: a favor del arrendador</button>
+    <button id="bVT">Votar: a favor del arrendatario</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="note" for="uf">Valor UF del oráculo (CLP)</label>
+    <input id="uf" type="number" step="0.01" value="39500" style="width:130px"><button id="bUF">Actualizar oráculo</button>
+    <span class="note">Valor de ejemplo. Solo el dueño del oráculo de prueba puede actualizarlo.</span>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</section>
+
+<section class="card">
+  <h2>5. Registro de eventos</h2>
+  <ul id="log"></ul>
+</section>
+<p class="note">Prototipo académico sin auditoría. Úselo solo con tokens de prueba.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=n=>Number(n).toLocaleString('es-CL');
+const ESTADOS=['Creado','Firmado','Activo','En disputa','Finalizado'];
+const DAY=86400;
+const NAMES={arr:'Arrendador',ten:'Arrendatario',m1:'Mediador 1',m2:'Mediador 2',m3:'Mediador 3'};
+
+/* ---------- Modo demostración: replica la lógica del contrato ---------- */
+
+class Demo{
+  constructor(){
+    this.now=Math.floor(Date.now()/1000);
+    this.uf=3950000; // CLP con 2 decimales (ejemplo)
+    this.ufAt=this.now;
+    this.renta=1250; this.meses=1; this.dur=12;
+    this.s={estado:0,fA:false,fT:false,gar:0,fin:0,rec:0,rech:false,vA:0,vT:0,voto:{}};
+    this.bal={arr:0,ten:0,m1:0,m2:0,m3:0,cust:0};
+    this.termsHash='';
+  }
+  chk(c,e){ if(!c) throw new Error(e); }
+  calc(){ this.chk(this.now-this.ufAt<=DAY,'OraculoInvalido: dato vencido, actualice el oráculo'); return Math.floor(this.renta*this.meses*this.uf/10000); }
+  async firmar(who,terms){
+    this.chk(this.s.estado===0,'EstadoInvalido');
+    this.chk(who==='arr'||who==='ten','FirmaInvalida: solo firman las partes');
+    if(who==='arr'){this.chk(!this.s.fA,'FirmaInvalida: ya firmó');this.s.fA=true;}
+    else{this.chk(!this.s.fT,'FirmaInvalida: ya firmó');this.s.fT=true;}
+    this.termsHash=await sha(terms);
+    if(this.s.fA&&this.s.fT)this.s.estado=1;
+    return 'Firmado por '+NAMES[who];
+  }
+  faucet(who,n){this.bal[who]+=n;return 'Faucet: +'+fmt(n)+' CLPT a '+NAMES[who];}
+  depositar(who){
+    this.chk(who==='ten','NoAutorizado: solo el arrendatario');this.chk(this.s.estado===1,'EstadoInvalido: faltan firmas');
+    const m=this.calc();this.chk(this.bal.ten>=m,'Saldo insuficiente: use el faucet');
+    this.bal.ten-=m;this.bal.cust=m;this.s.gar=m;this.s.fin=this.now+this.dur*30*DAY;this.s.estado=2;
+    return 'Garantía depositada: '+fmt(m)+' CLPT';
+  }
+  liq(a,t,via){this.s.estado=4;this.bal.arr+=a;this.bal.ten+=t;this.bal.cust=0;return 'Liquidada ('+via+'): arrendador '+fmt(a)+', arrendatario '+fmt(t);}
+  liberar(who){this.chk(who==='arr','NoAutorizado: solo el arrendador');this.chk(this.s.estado===2,'EstadoInvalido');return this.liq(0,this.s.gar,'liberación del arrendador');}
+  reclamar(who,m){
+    this.chk(who==='arr','NoAutorizado: solo el arrendador');this.chk(this.s.estado===2,'EstadoInvalido');
+    this.chk(this.now>=this.s.fin&&this.now<=this.s.fin+30*DAY,'FueraDePlazo: el reclamo se abre entre el término y 30 días después');
+    this.chk(m>0&&m<=this.s.gar,'MontoInvalido');
+    this.s.rec=m;this.s.estado=3;return 'Reclamo abierto por '+fmt(m)+' CLPT';
+  }
+  aceptar(who){this.chk(who==='ten','NoAutorizado');this.chk(this.s.estado===3,'EstadoInvalido');return this.liq(this.s.rec,this.s.gar-this.s.rec,'reclamo aceptado');}
+  rechazar(who){this.chk(who==='ten','NoAutorizado');this.chk(this.s.estado===3&&!this.s.rech,'EstadoInvalido');this.s.rech=true;return 'Reclamo rechazado: deciden los mediadores';}
+  votar(who,aFavor){
+    this.chk(['m1','m2','m3'].includes(who),'NoAutorizado: solo mediadores');this.chk(this.s.estado===3,'EstadoInvalido');
+    this.chk(this.s.rech,'El reclamo no fue rechazado');this.chk(!this.s.voto[who],'Ya votó');
+    this.s.voto[who]=true;aFavor?this.s.vA++:this.s.vT++;
+    let msg=NAMES[who]+' votó a favor del '+(aFavor?'arrendador':'arrendatario');
+    if(this.s.vA>=2)msg+=' | '+this.liq(this.s.rec,this.s.gar-this.s.rec,'mediadores a favor del arrendador');
+    else if(this.s.vT>=2)msg+=' | '+this.liq(0,this.s.gar,'mediadores a favor del arrendatario');
+    return msg;
+  }
+  retirar(who){
+    this.chk(who==='ten','NoAutorizado');this.chk(this.s.estado===2,'EstadoInvalido');
+    this.chk(this.now>this.s.fin+30*DAY,'FueraDePlazo: aún corre el plazo de reclamo');
+    return this.liq(0,this.s.gar,'venció el plazo de reclamo');
+  }
+  setUF(v){this.uf=Math.round(v*100);this.ufAt=this.now;return 'Oráculo actualizado: UF = '+fmt(v)+' CLP';}
+  state(who){
+    let g=0;try{g=this.calc();}catch(e){}
+    return {estado:this.s.estado,fA:this.s.fA,fT:this.s.fT,uf:this.uf/100,garCalc:g,gar:this.s.gar,fin:this.s.fin,rec:this.s.rec,rech:this.s.rech,vA:this.s.vA,vT:this.s.vT,
+      cust:this.bal.cust,miSaldo:this.bal[who],renta:this.renta/100,meses:this.meses,dur:this.dur,
+      rol:NAMES[who]||'-',role:who};
+  }
+}
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return '0x'+[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+
+/* ---------- Modo real: ethers.js + MetaMask ---------- */
+
+const ABI=['function estado() view returns (uint8)','function arrendador() view returns (address)','function arrendatario() view returns (address)','function token() view returns (address)','function hashTerminos() view returns (bytes32)','function rentaUFCentesimas() view returns (uint32)','function mesesGarantia() view returns (uint8)','function duracionMeses() view returns (uint8)','function firmoArrendador() view returns (bool)','function firmoArrendatario() view returns (bool)','function garantiaMonto() view returns (uint256)','function fechaTermino() view returns (uint256)','function montoReclamado() view returns (uint256)','function reclamoRechazado() view returns (bool)','function votosArrendador() view returns (uint8)','function votosArrendatario() view returns (uint8)','function esMediador(address) view returns (bool)','function hashAFirmar() view returns (bytes32)','function valorUFCentesimas() view returns (uint256)','function calcularGarantia() view returns (uint256)','function saldoCustodia() view returns (uint256)','function firmar(bytes)','function depositarGarantia()','function liberarGarantia()','function abrirReclamo(uint256,bytes32)','function aceptarReclamo()','function rechazarReclamo()','function votar(bool)','function retirarPorInactividad()'];
+const TABI=['function approve(address,uint256) returns (bool)','function faucet(uint256)','function balanceOf(address) view returns (uint256)'];
+class Real{
+  async connect(addr){
+    if(!window.ethereum)throw new Error('No se detectó MetaMask. Abra la página en un navegador con la extensión, o use el modo demostración.');
+    if(!window.ethers)throw new Error('No se pudo cargar ethers.js (revise su conexión).');
+    this.prov=new ethers.BrowserProvider(window.ethereum);
+    await this.prov.send('eth_requestAccounts',[]);
+    this.signer=await this.prov.getSigner();this.me=await this.signer.getAddress();
+    this.c=new ethers.Contract(addr,ABI,this.signer);
+    this.tk=new ethers.Contract(await this.c.token(),TABI,this.signer);
+    this.arr=await this.c.arrendador();this.ten=await this.c.arrendatario();
+  }
+  async tx(p,label){const t=await p;await t.wait();return label+' (tx '+t.hash.slice(0,10)+'…)';}
+  async firmar(_,terms){
+    const h=await this.c.hashAFirmar();const sig=await this.signer.signMessage(ethers.getBytes(h));
+    return this.tx(this.c.firmar(sig),'Firma enviada');
+  }
+  faucet(_,n){return this.tx(this.tk.faucet(n),'Faucet: +'+fmt(n)+' CLPT');}
+  async depositar(){const m=await this.c.calcularGarantia();await this.tx(this.tk.approve(await this.c.getAddress(),m),'Aprobación del token');return this.tx(this.c.depositarGarantia(),'Garantía depositada: '+fmt(m)+' CLPT');}
+  liberar(){return this.tx(this.c.liberarGarantia(),'Garantía liberada');}
+  reclamar(_,m,motivo){return this.tx(this.c.abrirReclamo(m,ethers.id(motivo||'sin motivo')),'Reclamo abierto');}
+  aceptar(){return this.tx(this.c.aceptarReclamo(),'Reclamo aceptado');}
+  rechazar(){return this.tx(this.c.rechazarReclamo(),'Reclamo rechazado');}
+  votar(_,f){return this.tx(this.c.votar(f),'Voto emitido');}
+  retirar(){return this.tx(this.c.retirarPorInactividad(),'Retiro por inactividad');}
+  setUF(){throw new Error('En modo real el oráculo se actualiza desde su propio contrato (UFOracleMock.setValor).');}
+  async state(){
+    const c=this.c,g=async f=>c[f]();
+    let uf=0,gc=0;try{uf=Number(await c.valorUFCentesimas())/100;gc=Number(await c.calcularGarantia());}catch(e){}
+    const role=this.me.toLowerCase()===this.arr.toLowerCase()?'arr':this.me.toLowerCase()===this.ten.toLowerCase()?'ten':(await c.esMediador(this.me))?'m':'-';
+    return {estado:Number(await g('estado')),fA:await g('firmoArrendador'),fT:await g('firmoArrendatario'),uf,garCalc:gc,
+      gar:Number(await g('garantiaMonto')),fin:Number(await g('fechaTermino')),rec:Number(await g('montoReclamado')),rech:await g('reclamoRechazado'),
+      vA:Number(await g('votosArrendador')),vT:Number(await g('votosArrendatario')),cust:Number(await c.saldoCustodia()),
+      miSaldo:Number(await this.tk.balanceOf(this.me)),renta:Number(await g('rentaUFCentesimas'))/100,meses:Number(await g('mesesGarantia')),dur:Number(await g('duracionMeses')),
+      rol:{arr:'Arrendador',ten:'Arrendatario',m:'Mediador','-':'Sin rol'}[role],role};
+  }
+}
+
+/* ---------- Interfaz ---------- */
+
+let mode='demo',demo=new Demo(),real=new Real(),st=null;
+const api=()=>mode==='demo'?demo:real;
+const who=()=>$('#who').value;
+function log(t){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('es-CL')+'  '+t;$('#log').prepend(li);}
+function toast(t,bad){const e=$('#toast');e.textContent=t;e.className=bad?'err':'good';}
+const el=(k,v)=>`<div class="kv"><b>${k}</b><span>${v}</span></div>`;
+
+async function refresh(){
+  try{st=await api().state(who());}catch(e){toast(e.message,true);return;}
+  $('#steps').innerHTML=ESTADOS.map((n,i)=>`<div class="step ${i<st.estado||st.estado===4?'done':''} ${i===st.estado?'now':''}">${i+1}. ${n}</div>`).join('');
+  const fin=st.fin?new Date(st.fin*1000).toLocaleDateString('es-CL'):'-';
+  $('#data').innerHTML=[
+    el('Renta mensual',st.renta+' UF'),el('Valor UF (oráculo)','$'+fmt(st.uf)),el('Garantía calculada',fmt(st.garCalc)+' CLPT ('+st.meses+' mes)'),
+    el('Garantía en custodia',fmt(st.cust)+' CLPT'),el('Firma arrendador',st.fA?'Sí':'Pendiente'),el('Firma arrendatario',st.fT?'Sí':'Pendiente'),
+    el('Término del arriendo',fin),el('Monto reclamado',st.rec?fmt(st.rec)+' CLPT':'-'),
+    el('Votos (arrendador / arrendatario)',st.vA+' / '+st.vT),el('Mi saldo',fmt(st.miSaldo)+' CLPT')].join('');
+  $('#roleNote').textContent='Rol actual: '+st.rol+'. Los botones se habilitan según el rol y el estado del contrato.';
+  const e=st.estado,r=st.role,med=r==='m'||r==='m1'||r==='m2'||r==='m3';
+  const canSign=e===0&&(r==='arr'||r==='ten')&&!(r==='arr'?st.fA:st.fT);
+  $('#bSign').disabled=!canSign;
+  $('#bFaucet').disabled=false;
+  $('#bDep').disabled=!(e===1&&r==='ten');
+  $('#bLib').disabled=!(e===2&&r==='arr');
+  $('#bRet').disabled=!(e===2&&r==='ten');
+  $('#bRec').disabled=!(e===2&&r==='arr');
+  $('#bAce').disabled=!(e===3&&r==='ten');
+  $('#bRch').disabled=!(e===3&&r==='ten'&&!st.rech);
+  $('#bVA').disabled=$('#bVT').disabled=!(e===3&&med&&st.rech);
+  $('#bUF').disabled=mode!=='demo';
+  $('#clock').textContent=mode==='demo'?'Fecha simulada: '+new Date(demo.now*1000).toLocaleDateString('es-CL'):'';
+  $('#hash').textContent=mode==='demo'?'Hash SHA-256 (demo): '+(demo.termsHash||'se calcula al firmar'):'En modo real se firma el hash registrado en el contrato.';
+}
+async function run(fn){
+  try{const m=await fn();toast(m,false);log(m);}catch(e){const m=(e.shortMessage||e.reason||e.message||String(e));toast(m,true);log('Error: '+m);}
+  await refresh();
+}
+function setMode(m){
+  mode=m;$('#mDemo').classList.toggle('on',m==='demo');$('#mReal').classList.toggle('on',m==='real');
+  $('#demoBox').style.display=m==='demo'?'flex':'none';$('#realBox').style.display=m==='real'?'grid':'none';
+  $('#modeTag').textContent=m==='demo'?'Simulación local: no usa blockchain':'Conectado a la red de la wallet (use Sepolia)';
+  if(m==='demo')refresh();else{$('#steps').innerHTML='';$('#data').innerHTML='';$('#roleNote').textContent='Despliegue el contrato (ver README), pegue su dirección y conecte la wallet.';}
+}
+$('#mDemo').onclick=()=>setMode('demo');$('#mReal').onclick=()=>setMode('real');
+$('#who').onchange=refresh;
+$('#t31').onclick=()=>{demo.now+=31*DAY;refresh();};$('#t360').onclick=()=>{demo.now+=360*DAY;refresh();};
+$('#conn').onclick=()=>run(async()=>{await real.connect($('#addr').value.trim());$('#me').textContent=real.me;return 'Wallet conectada: '+real.me.slice(0,8)+'…';});
+$('#bSign').onclick=()=>run(()=>api().firmar(who(),$('#terms').value));
+$('#bFaucet').onclick=()=>run(()=>api().faucet(who(),1000000));
+$('#bDep').onclick=()=>run(()=>api().depositar(who()));
+$('#bLib').onclick=()=>run(()=>api().liberar(who()));
+$('#bRet').onclick=()=>run(()=>api().retirar(who()));
+$('#bRec').onclick=()=>run(()=>api().reclamar(who(),Number($('#monto').value),$('#motivo').value));
+$('#bAce').onclick=()=>run(()=>api().aceptar(who()));
+$('#bRch').onclick=()=>run(()=>api().rechazar(who()));
+$('#bVA').onclick=()=>run(()=>api().votar(who(),true));
+$('#bVT').onclick=()=>run(()=>api().votar(who(),false));
+$('#bUF').onclick=()=>run(async()=>api().setUF(Number($('#uf').value)));
+demo.bal.ten=0;
+log('Modo demostración listo. Use "Actuar como" para cambiar de rol.');
+refresh();
+</script>
+</body>
+</html>
